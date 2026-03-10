@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Wumpus World Simulation AI</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Share+Tech+Mono&family=Crimson+Pro:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet"/>
+  <style>
+    /* Styling specifically for the new instruction grids */
+    .demo-grid-wrapper {
+      display: flex;
+      gap: 1.5rem;
+      justify-content: center;
+      margin-top: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .demo-grid-box {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--bg-panel-border);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+      width: 200px;
+    }
+    .demo-grid-title {
+      font-family: var(--font-mono);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      margin-bottom: 0.5rem;
+    }
+    .demo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 40px);
+      grid-template-rows: repeat(3, 40px);
+      gap: 4px;
+      justify-content: center;
+      margin: 0 auto;
+    }
+    .demo-cell {
+      background: #1e212b;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+    }
+    .demo-cell.stench { background: rgba(132, 204, 22, 0.2); border: 1px solid var(--color-stench); }
+    .demo-cell.breeze { background: rgba(56, 189, 248, 0.2); border: 1px solid var(--color-breeze); }
+    .demo-cell.glitter { background: rgba(251, 191, 36, 0.4); border: 1px solid var(--color-glitter); }
+
+    .peas-list {
+      margin-top: 1rem;
+    }
+    .peas-section {
+      background: rgba(0,0,0,0.2);
+      border-left: 3px solid var(--accent-primary);
+      padding: 1rem;
+      margin-bottom: 1rem;
+      border-radius: 0 8px 8px 0;
+    }
+    .peas-section h3 {
+      font-family: var(--font-mono);
+      color: var(--accent-primary);
+      margin-bottom: 0.5rem;
+      font-size: 1.1rem;
+    }
+    .peas-section ul, .peas-section p {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+    .peas-section ul {
+      padding-left: 1.5rem;
+    }
+    .peas-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
+    }
+    .peas-table th, .peas-table td {
+      border: 1px solid var(--bg-panel-border);
+      padding: 0.5rem;
+      text-align: left;
+    }
+    .peas-table th {
+      color: #fff;
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===== INSTRUCTIONS SCREEN ===== -->
+  <div id="instructions-screen" class="screen active">
+    <div class="inst-wrap">
+      <div class="inst-glow-orb orb1"></div>
+      <div class="inst-glow-orb orb2"></div>
+
+      <header class="inst-header">
+        <div class="skull-icon">👁️</div>
+        <h1>WUMPUS WORLD</h1>
+        <p class="subtitle">An Artificial Intelligence Problem</p>
+      </header>
+
+      <section class="inst-body">
+
+        <div class="inst-block">
+          <h2><span class="tag">01</span> The Goal & Rules</h2>
+          <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem;">
+            <div>
+              <strong>🎯 Your Goal</strong><br/>
+              <span style="color:var(--text-muted)">Navigate the cave, use logic to avoid death, and retrieve the gold.</span>
+            </div>
+            <div>
+              <strong>🗺️ The Environment</strong><br/>
+              <span style="color:var(--text-muted)">A 4 × 4 grid cave system. You start at cell (1,1) — the bottom-left corner. You must exit (climb) from (1,1) only. The rest of the cave is unknown until explored.</span>
+            </div>
+            <div>
+              <strong>👹 The Wumpus</strong><br/>
+              <span style="color:var(--text-muted)">A terrible monster lurks in one cell. Enter its cell and you are eaten alive. Nearby cells emit a Stench warning.</span>
+            </div>
+            <div>
+              <strong>🕳️ The Pits</strong><br/>
+              <span style="color:var(--text-muted)">Two bottomless pits are scattered through the cave. Fall into one and the game is over. Adjacent cells emit a Breeze.</span>
+            </div>
+            <div>
+              <strong>🪙 The Gold</strong><br/>
+              <span style="color:var(--text-muted)">One piece of gold is hidden somewhere. Walk onto its cell to claim it. The cell emits a Glitter percept — you'll know immediately.</span>
+            </div>
+            <div>
+              <strong>🧠 Percepts & Logic</strong><br/>
+              <span style="color:var(--text-muted)">You perceive only your current cell. Use Breeze, Stench, and Glitter to deduce safe paths — this is knowledge-based AI reasoning.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="inst-block">
+          <h2><span class="tag">02</span> The Entities & Percepts</h2>
+          <p>The agent (<strong style="color:var(--accent-primary)">➤</strong>) perceives its <strong>current cell only</strong>. Adjacent rooms (up, down, left, right) produce sensory clues (percepts):</p>
+          
+          <div class="demo-grid-wrapper">
+            <!-- Wumpus Grid -->
+            <div class="demo-grid-box">
+              <div class="demo-grid-title">Wumpus & Stench</div>
+              <div class="demo-grid">
+                <div class="demo-cell"></div><div class="demo-cell stench">♨️</div><div class="demo-cell"></div>
+                <div class="demo-cell stench">♨️</div><div class="demo-cell">👹</div><div class="demo-cell stench">♨️</div>
+                <div class="demo-cell"></div><div class="demo-cell stench">♨️</div><div class="demo-cell"></div>
+              </div>
+              <p style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;">Stench in adjacent squares</p>
+            </div>
+            
+            <!-- Pit Grid -->
+            <div class="demo-grid-box">
+              <div class="demo-grid-title">Pit & Breeze</div>
+              <div class="demo-grid">
+                <div class="demo-cell"></div><div class="demo-cell breeze">💨</div><div class="demo-cell"></div>
+                <div class="demo-cell breeze">💨</div><div class="demo-cell">🕳</div><div class="demo-cell breeze">💨</div>
+                <div class="demo-cell"></div><div class="demo-cell breeze">💨</div><div class="demo-cell"></div>
+              </div>
+              <p style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;">Breeze in adjacent squares</p>
+            </div>
+
+            <!-- Gold Grid -->
+            <div class="demo-grid-box">
+              <div class="demo-grid-title">Gold & Glitter</div>
+              <div class="demo-grid">
+                <div class="demo-cell"></div><div class="demo-cell"></div><div class="demo-cell"></div>
+                <div class="demo-cell"></div><div class="demo-cell glitter">🪙✨</div><div class="demo-cell"></div>
+                <div class="demo-cell"></div><div class="demo-cell"></div><div class="demo-cell"></div>
+              </div>
+              <p style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;">Glitter in the SAME square</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="inst-block">
+          <h2><span class="tag">03</span> PEAS Specification</h2>
+          <p>The environment is defined strictly by the following <strong>PEAS</strong> model:</p>
+          
+          <div class="peas-list">
+            <div class="peas-section">
+              <h3>P — Performance Measure</h3>
+              <p>Evaluates how well the agent performs. The goal is to maximize the score: find gold and exit safely.</p>
+              <ul>
+                <li><strong>+1000 points</strong> → Agent grabs the gold and climbs out of the cave safely.</li>
+                <li><strong>−1000 points</strong> → Agent falls into a pit or is eaten by the Wumpus.</li>
+                <li><strong>−1 point</strong> → For every action taken (movement or turning).</li>
+                <li><strong>−10 points</strong> → If the agent shoots the arrow.</li>
+              </ul>
+            </div>
+
+            <div class="peas-section">
+              <h3>E — Environment</h3>
+              <p>The world in which the agent operates:</p>
+              <ul>
+                <li>A 4 × 4 grid cave (16 rooms). The agent starts at (1,1).</li>
+                <li>Contains: One Wumpus, One piece of gold, Two pits.</li>
+                <li>The Wumpus and pits remain fixed in their positions.</li>
+                <li>If the agent enters a pit it dies. If it enters the Wumpus room it gets eaten.</li>
+                <li><strong>Characteristics:</strong> Partially observable, Deterministic, Sequential, Static, Discrete.</li>
+              </ul>
+            </div>
+
+            <div class="peas-section">
+              <h3>A — Actions</h3>
+              <p>The actions the agent can perform:</p>
+              <ul>
+                <li><strong>Move Forward</strong> → move to the next cell</li>
+                <li><strong>Turn Left</strong> → rotate 90° left</li>
+                <li><strong>Turn Right</strong> → rotate 90° right</li>
+                <li><strong>Grab</strong> → pick up the gold if present</li>
+                <li><strong>Shoot</strong> → fire the arrow to kill the Wumpus (only 1 arrow allowed)</li>
+                <li><strong>Climb</strong> → exit the cave (only possible at starting square 1,1)</li>
+              </ul>
+            </div>
+
+            <div class="peas-section">
+              <h3>S — Sensors</h3>
+              <p>Sensors provide percepts (information about the environment):</p>
+              <table class="peas-table">
+                <tr><th>Sensor</th><th>Meaning</th></tr>
+                <tr><td><strong>Stench</strong></td><td style="color:var(--text-muted)">Wumpus is in an adjacent square</td></tr>
+                <tr><td><strong>Breeze</strong></td><td style="color:var(--text-muted)">Pit is in an adjacent square</td></tr>
+                <tr><td><strong>Glitter</strong></td><td style="color:var(--text-muted)">Gold is in the current square</td></tr>
+                <tr><td><strong>Bump</strong></td><td style="color:var(--text-muted)">Agent walked into a wall</td></tr>
+                <tr><td><strong>Scream</strong></td><td style="color:var(--text-muted)">Wumpus has been killed</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <div class="inst-footer">
+        <button id="start-btn" class="cta-btn">Enter the Cave →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GAME SCREEN ===== -->
+  <div id="game-screen" class="screen">
+    <div class="game-wrap">
+
+      <aside class="sidebar left-sidebar">
+        <div class="sidebar-header">
+          <h1 class="game-title">WUMPUS<br/>WORLD</h1>
+          <p class="game-sub">AI Simulation</p>
+        </div>
+
+        <div class="info-card" id="status-card">
+          <div class="info-label">SCORE</div>
+          <div id="game-score" class="mono" style="color:var(--color-glitter); font-size: 2rem;">0</div>
+        </div>
+
+        <div class="info-card">
+          <div class="info-label">POSITION</div>
+          <div id="agent-pos" class="mono">(1, 1)</div>
+        </div>
+        
+        <div class="info-card">
+          <div class="info-label">FACING</div>
+          <div id="agent-facing" class="mono" style="text-transform: uppercase;">RIGHT</div>
+        </div>
+
+        <div class="info-card">
+          <div class="info-label">ARROWS</div>
+          <div id="arrow-count" class="mono">1</div>
+        </div>
+
+        <button id="instructions-btn" class="secondary-btn" style="margin-top:auto;">📖 Rules</button>
+        <button id="reset-btn" class="reset-btn">↺ New Game</button>
+      </aside>
+
+      <main class="game-main">
+        <!-- Grid -->
+        <div class="grid-container">
+          <div id="grid" class="grid"></div>
+          <div class="grid-labels-col">
+            <span>4</span><span>3</span><span>2</span><span>1</span>
+          </div>
+          <div class="grid-labels-row">
+            <span>1</span><span>2</span><span>3</span><span>4</span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="game-controls">
+          <div class="primary-actions">
+            <button class="action-btn move-btn" id="btn-turn-left">↺ Turn L</button>
+            <button class="action-btn move-btn" id="btn-forward">▲ Forward</button>
+            <button class="action-btn move-btn" id="btn-turn-right">Turn R ↻</button>
+          </div>
+          <div class="secondary-actions">
+            <button class="action-btn utility-btn" id="btn-grab">🪙 Grab</button>
+            <button class="action-btn utility-btn" id="btn-shoot">🏹 Shoot</button>
+            <button class="action-btn utility-btn" id="btn-climb">🪜 Climb</button>
+            <button class="action-btn utility-btn reveal-btn" id="btn-reveal">👁️ Reveal</button>
+          </div>
+        </div>
+      </main>
+
+      <aside class="sidebar right-sidebar">
+        <div class="info-card tall">
+          <div class="info-label">CURRENT PERCEPTS</div>
+          <div id="percept-panel" class="percept-panel">
+            <p class="percept-empty">None</p>
+          </div>
+        </div>
+
+        <div class="info-card tall">
+          <div class="info-label">EVENT LOG</div>
+          <div id="log-panel" class="log-panel"></div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- ===== OVERLAY (win/lose) ===== -->
+  <div id="overlay" class="overlay hidden">
+    <div class="overlay-box">
+      <div id="overlay-icon" class="overlay-icon"></div>
+      <h2 id="overlay-title"></h2>
+      <p id="overlay-msg"></p>
+      <div class="info-card" style="margin-bottom: 2rem;">
+        <div class="info-label">FINAL SCORE</div>
+        <div id="overlay-score" class="mono" style="font-size:2.5rem; color:#fff;">0</div>
+      </div>
+      <button id="overlay-reset" class="cta-btn">Re-deploy Agent</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
